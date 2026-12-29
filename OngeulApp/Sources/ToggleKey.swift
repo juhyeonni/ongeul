@@ -1,16 +1,18 @@
 import AppKit
 
-enum ToggleKey: String, CaseIterable {
-    case rightCommand = "rightCommand"
-    case rightOption = "rightOption"
-    case leftShift = "leftShift"
-    case rightShift = "rightShift"
-    case shiftSpace = "shiftSpace"
-    case capsLock = "capsLock"
-    case hangulKey = "hangulKey"
+enum ToggleKey: Equatable {
+    case rightCommand
+    case rightOption
+    case leftShift
+    case rightShift
+    case shiftSpace
+    case capsLock
+    case hangulKey
+    /// 사용자가 설정 패널에서 직접 누른 키. `CustomToggleKey`에 있는 키만 허용한다.
+    case custom(keyCode: UInt16)
 
     /// flagsChanged에서 감지할 keyCode
-    /// (shiftSpace, capsLock, hangulKey는 nil → keyDown 등 별도 경로에서 처리)
+    /// (shiftSpace, capsLock, hangulKey, custom은 nil → keyDown 등 별도 경로에서 처리)
     var keyCode: UInt16? {
         switch self {
         case .rightCommand: return KeyCode.rightCommand
@@ -20,6 +22,7 @@ enum ToggleKey: String, CaseIterable {
         case .shiftSpace:   return nil
         case .capsLock:     return nil   // CGEventTap 콜백에서 직접 처리
         case .hangulKey:    return nil   // keyDown(keycode 104)에서 직접 처리
+        case .custom:       return nil   // keyDown에서 직접 처리
         }
     }
 
@@ -32,6 +35,44 @@ enum ToggleKey: String, CaseIterable {
         case .shiftSpace:   return nil
         case .capsLock:     return nil
         case .hangulKey:    return nil
+        case .custom:       return nil
+        }
+    }
+}
+
+extension ToggleKey: RawRepresentable {
+    private static let customPrefix = "custom:"
+
+    init?(rawValue: String) {
+        switch rawValue {
+        case "rightCommand": self = .rightCommand
+        case "rightOption":  self = .rightOption
+        case "leftShift":    self = .leftShift
+        case "rightShift":   self = .rightShift
+        case "shiftSpace":   self = .shiftSpace
+        case "capsLock":     self = .capsLock
+        case "hangulKey":    self = .hangulKey
+        default:
+            guard rawValue.hasPrefix(Self.customPrefix),
+                  let keyCode = UInt16(rawValue.dropFirst(Self.customPrefix.count)),
+                  CustomToggleKey.isAssignable(keyCode) else { return nil }
+            let key = ToggleKey.custom(keyCode: keyCode)
+            // "+79", "079"처럼 숫자로는 읽히지만 저장 형식이 아닌 값을 거른다.
+            guard key.rawValue == rawValue else { return nil }
+            self = key
+        }
+    }
+
+    var rawValue: String {
+        switch self {
+        case .rightCommand: return "rightCommand"
+        case .rightOption:  return "rightOption"
+        case .leftShift:    return "leftShift"
+        case .rightShift:   return "rightShift"
+        case .shiftSpace:   return "shiftSpace"
+        case .capsLock:     return "capsLock"
+        case .hangulKey:    return "hangulKey"
+        case .custom(let keyCode): return Self.customPrefix + String(keyCode)
         }
     }
 }
@@ -41,12 +82,12 @@ extension ToggleKey {
     ///
     /// 오른쪽 Command/Option만 대상이다. 왼쪽 짝이 단축키·특수문자 입력을 그대로
     /// 담당하므로 잃는 것이 없다. Shift 계열은 억제하면 그 Shift로 대문자를 못 치게
-    /// 되므로 제외하고, Shift+Space·CapsLock·한/영 키는 애초에 modifier 조합이
+    /// 되므로 제외하고, Shift+Space·CapsLock·한/영 키·직접 지정한 키는 애초에 modifier 조합이
     /// 아니거나 이미 전용 경로에서 이벤트를 소비한다.
     var suppressesModifier: Bool {
         switch self {
         case .rightCommand, .rightOption: return true
-        case .leftShift, .rightShift, .shiftSpace, .capsLock, .hangulKey: return false
+        case .leftShift, .rightShift, .shiftSpace, .capsLock, .hangulKey, .custom: return false
         }
     }
 }
@@ -86,7 +127,7 @@ enum ToggleModifierSuppression {
             ownBit = deviceRightOption
             otherSideBit = deviceLeftOption
             genericMask = .maskAlternate
-        case .leftShift, .rightShift, .shiftSpace, .capsLock, .hangulKey:
+        case .leftShift, .rightShift, .shiftSpace, .capsLock, .hangulKey, .custom:
             return nil
         }
 

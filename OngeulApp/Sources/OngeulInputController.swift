@@ -1215,7 +1215,7 @@ class OngeulInputController: IMKInputController {
         client: any IMKTextInput
     ) -> Bool {
         switch action {
-        case .shiftSpaceToggle, .hangulKeyToggle:
+        case .shiftSpaceToggle, .hangulKeyToggle, .customKeyToggle:
             guard let effect = coordinator.toggleMode(for: currentBundleId)
             else { return false }
             applyEffect(effect, to: client)

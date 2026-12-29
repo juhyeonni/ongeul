@@ -6,6 +6,8 @@ enum KeyDownAction: Equatable {
     case shiftSpaceToggle
     /// 한/영 키(외장 한국어 키보드, keycode 104) 한/영 전환 (hangulKey 모드)
     case hangulKeyToggle
+    /// 사용자가 직접 지정한 키 한/영 전환 (custom 모드)
+    case customKeyToggle
     /// 영문 모드: 시스템에 위임
     case passToSystem
     /// Cmd/Ctrl 단축키 또는 방향키: flush 후 시스템에 위임
@@ -42,12 +44,12 @@ func routeKeyDown(
         return .shiftSpaceToggle
     }
 
-    // 한/영 전용 키 (hangulKey 모드) → 한/영 전환.
+    // 한/영 전용 키 (hangulKey 모드) 또는 직접 지정한 키 (custom 모드) → 한/영 전환.
     // CGEventTap 미설치(접근성 미허용) 시의 폴백 경로. 탭 설치 시에는 KeyEventTap이
-    // keycode 104를 소비하므로 IMK까지 도달하지 않는다(shiftSpace와 동일 이중 경로).
+    // 그 키를 소비하므로 IMK까지 도달하지 않는다(shiftSpace와 동일 이중 경로).
     // 영문 모드 early-return 앞에 위치해야 영문→한글 전환이 가능하다.
-    if toggleKey == .hangulKey && keyCode == KeyCode.hangul {
-        return .hangulKeyToggle
+    if toggleKey.isDedicatedToggle(keyCode: keyCode, modifiers: modifiers) {
+        return toggleKey == .hangulKey ? .hangulKeyToggle : .customKeyToggle
     }
 
     // 영문 모드: 전환 키 외 모든 키를 시스템에 위임

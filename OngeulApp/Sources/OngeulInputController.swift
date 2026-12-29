@@ -1203,6 +1203,7 @@ class OngeulInputController: IMKInputController {
             keyCode: event.keyCode,
             characters: event.characters,
             modifiers: event.modifierFlags,
+            isRepeat: event.isARepeat,
             engineMode: coordinator.mode,
             toggleKey: Self.toggleKey
         )
@@ -1219,6 +1220,9 @@ class OngeulInputController: IMKInputController {
             guard let effect = coordinator.toggleMode(for: currentBundleId)
             else { return false }
             applyEffect(effect, to: client)
+            return true
+
+        case .consumeToggleKeyRepeat:
             return true
 
         case .passToSystem:

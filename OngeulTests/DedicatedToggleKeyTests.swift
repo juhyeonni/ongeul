@@ -10,21 +10,21 @@ class DedicatedToggleKeyTests: XCTestCase {
 
     private func route(
         _ keyCode: UInt16, _ modifiers: NSEvent.ModifierFlags = [],
-        mode: InputMode, toggleKey: ToggleKey
+        isRepeat: Bool = false, mode: InputMode, toggleKey: ToggleKey
     ) -> KeyDownAction {
         routeKeyDown(
             keyCode: keyCode, characters: "\u{F715}",
-            modifiers: modifiers.union(.function), engineMode: mode, toggleKey: toggleKey)
+            modifiers: modifiers.union(.function), isRepeat: isRepeat, engineMode: mode, toggleKey: toggleKey)
     }
 
     private func send(
         _ press: inout DedicatedToggleKeyPress, _ type: CGEventType,
         _ modifiers: NSEvent.ModifierFlags = [], keyCode: UInt16 = 79,
-        toggleKey: ToggleKey = .custom(keyCode: 79), canToggle: Bool = true
+        isRepeat: Bool = false, toggleKey: ToggleKey = .custom(keyCode: 79), canToggle: Bool = true
     ) -> DedicatedToggleKeyAction {
         press.handle(
             type, keyCode: keyCode, modifiers: modifiers.union(.function),
-            toggleKey: toggleKey, canToggle: canToggle)
+            isRepeat: isRepeat, toggleKey: toggleKey, canToggle: canToggle)
     }
 
     // MARK: - IMK 폴백 경로
@@ -114,5 +114,50 @@ class DedicatedToggleKeyTests: XCTestCase {
             var press = DedicatedToggleKeyPress()
             XCTAssertEqual(send(&press, .keyDown, toggleKey: toggleKey), .pass)
         }
+    }
+
+    // MARK: - 자동 반복
+
+    func testRepeatRoutesToConsumeInBothModes() {
+        for mode in [InputMode.korean, .english] {
+            XCTAssertEqual(
+                route(f18, isRepeat: true, mode: mode, toggleKey: custom), .consumeToggleKeyRepeat)
+            XCTAssertEqual(
+                route(KeyCode.hangul, isRepeat: true, mode: mode, toggleKey: .hangulKey),
+                .consumeToggleKeyRepeat)
+        }
+    }
+
+    func testRepeatIsConsumedWithoutToggling() {
+        for (keyCode, toggleKey) in [(f18, custom), (KeyCode.hangul, ToggleKey.hangulKey)] {
+            var press = DedicatedToggleKeyPress()
+            XCTAssertEqual(send(&press, .keyDown, keyCode: keyCode, toggleKey: toggleKey), .toggle)
+            for _ in 0..<3 {
+                XCTAssertEqual(
+                    send(&press, .keyDown, keyCode: keyCode, isRepeat: true, toggleKey: toggleKey),
+                    .consume)
+            }
+            XCTAssertEqual(send(&press, .keyUp, keyCode: keyCode, toggleKey: toggleKey), .consume)
+        }
+    }
+
+    func testRepeatIsConsumedEvenIfModifierWasPressedMeanwhile() {
+        var press = DedicatedToggleKeyPress()
+        XCTAssertEqual(send(&press, .keyDown), .toggle)
+        XCTAssertEqual(send(&press, .keyDown, .command, isRepeat: true), .consume)
+    }
+
+    func testRepeatOfOtherKeysPasses() {
+        var press = DedicatedToggleKeyPress()
+        XCTAssertEqual(send(&press, .keyDown, keyCode: 0, isRepeat: true), .pass)
+        XCTAssertEqual(route(80, isRepeat: true, mode: .english, toggleKey: custom), .passToSystem)
+    }
+
+    /// 탭이 잠시 비활성화돼 keyUp을 놓쳐도 다음 단축키의 짝이 깨지지 않는다.
+    func testMissedKeyUpDoesNotAffectNextShortcut() {
+        var press = DedicatedToggleKeyPress()
+        XCTAssertEqual(send(&press, .keyDown), .toggle)
+        XCTAssertEqual(send(&press, .keyDown, .command), .pass)
+        XCTAssertEqual(send(&press, .keyUp, .command), .pass)
     }
 }

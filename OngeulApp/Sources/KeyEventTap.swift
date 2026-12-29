@@ -318,6 +318,7 @@ class KeyEventTap {
                     type,
                     keyCode: UInt16(keyCode),
                     modifiers: modifiers,
+                    isRepeat: event.getIntegerValueField(.keyboardEventAutorepeat) != 0,
                     toggleKey: KeyEventTap.toggleKey,
                     canToggle: KeyEventTap.resolvedController?.hasLiveClient == true)
                 switch dedicatedAction {

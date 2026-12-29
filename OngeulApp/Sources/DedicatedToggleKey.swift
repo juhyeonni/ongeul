@@ -38,13 +38,21 @@ struct DedicatedToggleKeyPress {
         _ type: CGEventType,
         keyCode: UInt16,
         modifiers: NSEvent.ModifierFlags,
+        isRepeat: Bool,
         toggleKey: ToggleKey,
         canToggle: @autoclosure () -> Bool
     ) -> DedicatedToggleKeyAction {
         switch type {
         case .keyDown:
+            if consumedKeyCode == keyCode {
+                if isRepeat { return .consume }
+                // keyUp을 놓친 이전 누름의 상태를 버린다.
+                consumedKeyCode = nil
+            }
             guard toggleKey.isDedicatedToggle(keyCode: keyCode, modifiers: modifiers),
                   canToggle() else { return .pass }
+            // 누르고 있는 동안(Karabiner의 CapsLock → F18 등) 모드가 계속 뒤집히지 않게 한다.
+            if isRepeat { return .consume }
             consumedKeyCode = keyCode
             return .toggle
         case .keyUp:

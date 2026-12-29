@@ -8,6 +8,8 @@ enum KeyDownAction: Equatable {
     case hangulKeyToggle
     /// 사용자가 직접 지정한 키 한/영 전환 (custom 모드)
     case customKeyToggle
+    /// 전용 전환 키의 자동 반복: 전환 없이 소비
+    case consumeToggleKeyRepeat
     /// 영문 모드: 시스템에 위임
     case passToSystem
     /// Cmd/Ctrl 단축키 또는 방향키: flush 후 시스템에 위임
@@ -31,6 +33,7 @@ func routeKeyDown(
     keyCode: UInt16,
     characters: String?,
     modifiers: NSEvent.ModifierFlags,
+    isRepeat: Bool = false,
     engineMode: InputMode,
     toggleKey: ToggleKey
 ) -> KeyDownAction {
@@ -49,6 +52,7 @@ func routeKeyDown(
     // 그 키를 소비하므로 IMK까지 도달하지 않는다(shiftSpace와 동일 이중 경로).
     // 영문 모드 early-return 앞에 위치해야 영문→한글 전환이 가능하다.
     if toggleKey.isDedicatedToggle(keyCode: keyCode, modifiers: modifiers) {
+        if isRepeat { return .consumeToggleKeyRepeat }
         return toggleKey == .hangulKey ? .hangulKeyToggle : .customKeyToggle
     }
 

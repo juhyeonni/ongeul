@@ -81,28 +81,24 @@ class KeyEventTap {
     }
 
     func install() {
-        guard eventTap == nil else {
-            os_log("install: tap already exists", log: log, type: .debug)
-            return
+        if eventTap != nil {
+            guard let mask = EventTapMask.current(), EventTapMask.lacksKeyEvents(mask) else {
+                os_log("install: tap already exists", log: log, type: .debug)
+                return
+            }
+            os_log("install: tap lacks key events (mask=0x%{public}llx), replacing",
+                   log: log, type: .error, mask)
         }
         guard isAccessibilityGranted() else {
             os_log("install: accessibility not granted", log: log, type: .fault)
             return
         }
 
-        // keyDown + keyUp + flagsChanged 모두 가로채기
-        // - shiftSpace: keyDown/keyUp에서 Space 소비
-        // - modifier 키: flagsChanged에서 tap 감지 (이벤트는 통과)
-        let mask: CGEventMask = (1 << CGEventType.keyDown.rawValue)
-            | (1 << CGEventType.keyUp.rawValue)
-            | (1 << CGEventType.flagsChanged.rawValue)
-            | (1 << CGEventType.tapDisabledByTimeout.rawValue)
-            | (1 << CGEventType.tapDisabledByUserInput.rawValue)
-        eventTap = CGEvent.tapCreate(
+        let newTap = CGEvent.tapCreate(
             tap: .cgSessionEventTap,
             place: .headInsertEventTap,
             options: .defaultTap,
-            eventsOfInterest: mask,
+            eventsOfInterest: EventTapMask.requested,
             callback: { _, type, event, _ -> Unmanaged<CGEvent>? in
                 // macOS가 콜백 지연으로 탭을 비활성화한 경우 자동 복구
                 // 권한이 철회된 경우 불필요한 재활성화 시도를 방지
@@ -437,7 +433,9 @@ class KeyEventTap {
             userInfo: nil
         )
 
-        if let tap = eventTap {
+        if let tap = newTap {
+            uninstall()
+            eventTap = tap
             runLoopSource = CFMachPortCreateRunLoopSource(nil, tap, 0)
             CFRunLoopAddSource(CFRunLoopGetMain(), runLoopSource, .commonModes)
             CGEvent.tapEnable(tap: tap, enable: true)
@@ -445,6 +443,17 @@ class KeyEventTap {
         } else {
             os_log("install: CGEvent.tapCreate returned nil", log: log, type: .error)
         }
+    }
+
+    private func uninstall() {
+        if let runLoopSource {
+            CFRunLoopRemoveSource(CFRunLoopGetMain(), runLoopSource, .commonModes)
+        }
+        if let eventTap {
+            CFMachPortInvalidate(eventTap)
+        }
+        runLoopSource = nil
+        eventTap = nil
     }
 
 }

@@ -21,6 +21,9 @@
 "prefs.toggleKey.rightShift" = "Right Shift (tap)";
 "prefs.toggleKey.shiftSpace" = "Shift + Space";
 "prefs.toggleKey.capsLock" = "CapsLock";
+"prefs.toggleKey.custom" = "Custom key…";
+"prefs.toggleKey.customSelected" = "Custom key: %@";
+"prefs.toggleKey.recording" = "Press a key… (Esc: cancel)";
 "prefs.capsLockDelay" = "macOS has no UI to disable CapsLock delay; hidutil is required — see documentation.";
 
 /* CapsLock permission sheet (shown on first selection of CapsLock toggle) */

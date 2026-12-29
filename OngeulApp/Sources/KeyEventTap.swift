@@ -42,6 +42,9 @@ class KeyEventTap {
     /// OngeulInputController가 UserDefaults에서 읽어 주입한다. toggleKey가 억제
     /// 대상이 아니면 아무 효과가 없다.
     static var suppressToggleModifier: Bool = true
+    /// 설정 패널이 전환 키를 녹화하는 중인지. 참이면 모든 이벤트를 통과시켜, 지금 쓰는
+    /// 전환 키도 소비하거나 토글하지 않고 다시 녹화할 수 있게 한다.
+    static var isRecordingToggleKey = false
     private static var toggleDetector = ToggleDetector()
     private static var dedicatedToggleKeyPress = DedicatedToggleKeyPress()
 
@@ -110,6 +113,10 @@ class KeyEventTap {
                        let tap = KeyEventTap.shared.eventTap {
                         CGEvent.tapEnable(tap: tap, enable: true)
                     }
+                    return Unmanaged.passUnretained(event)
+                }
+
+                if KeyEventTap.isRecordingToggleKey {
                     return Unmanaged.passUnretained(event)
                 }
 

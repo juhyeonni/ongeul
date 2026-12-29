@@ -128,6 +128,9 @@ private final class PreferencesPanel {
     private let inputSourceLockCheckbox: NSButton
     private let toggleModifierSuppressionCheckbox: NSButton
     private let toggleKeyTitles: [(ToggleKey, String)]
+    /// 팝업에 표시된 전환 키. 녹화 중에는 녹화를 시작하기 전의 선택이다.
+    private var selectedToggleKey: ToggleKey = .rightCommand
+    private var recordingMonitor: Any?
 
     private init() {
         toggleKeyTitles = [
@@ -158,6 +161,7 @@ private final class PreferencesPanel {
         for (_, title) in toggleKeyTitles {
             togglePopup.addItem(withTitle: title)
         }
+        togglePopup.addItem(withTitle: NSLocalizedString("prefs.toggleKey.custom", comment: ""))
         // CapsLock 메뉴 항목에 tooltip 설정
         if let capsLockIndex = toggleKeyTitles.firstIndex(where: { $0.0 == .capsLock }),
            let menuItem = togglePopup.item(at: capsLockIndex) {
@@ -308,20 +312,89 @@ private final class PreferencesPanel {
         okButton.target = self
         togglePopup.target = self
         togglePopup.action = #selector(toggleKeyChanged(_:))
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(panelDidResignKey(_:)),
+            name: NSWindow.didResignKeyNotification, object: panel)
     }
 
-    /// 전환 키 선택이 바뀌면 modifier 억제 체크박스의 활성 여부를 맞춘다 (doc 35).
-    /// 억제 대상이 아닌 키(Shift 계열·Shift+Space·CapsLock·한/영 키)에서는 아무 효과가
-    /// 없으므로 회색으로 보여준다.
     @objc private func toggleKeyChanged(_ sender: Any?) {
-        toggleModifierSuppressionCheckbox.isEnabled =
-            toggleKeyTitles[togglePopup.indexOfSelectedItem].0.suppressesModifier
+        let index = togglePopup.indexOfSelectedItem
+        if index < toggleKeyTitles.count {
+            selectToggleKey(toggleKeyTitles[index].0)
+        } else {
+            startRecording()
+        }
+    }
+
+    /// 전환 키를 팝업에 표시한다. 녹화 중이었다면 끝낸다.
+    ///
+    /// modifier 억제 체크박스의 활성 여부도 맞춘다 (doc 35). 억제 대상이 아닌 키
+    /// (Shift 계열·Shift+Space·CapsLock·한/영 키·직접 지정한 키)에서는 아무 효과가
+    /// 없으므로 회색으로 보여준다.
+    private func selectToggleKey(_ toggleKey: ToggleKey) {
+        stopRecording()
+        selectedToggleKey = toggleKey
+        customItem?.title = customItemTitle(for: toggleKey)
+        togglePopup.selectItem(
+            at: toggleKeyTitles.firstIndex { $0.0 == toggleKey } ?? toggleKeyTitles.count)
+        toggleModifierSuppressionCheckbox.isEnabled = toggleKey.suppressesModifier
+    }
+
+    // MARK: 직접 지정할 키 녹화
+
+    private var customItem: NSMenuItem? { togglePopup.item(at: toggleKeyTitles.count) }
+
+    private func customItemTitle(for toggleKey: ToggleKey) -> String {
+        guard case .custom(let keyCode) = toggleKey,
+              let label = CustomToggleKey.labels[keyCode] else {
+            return NSLocalizedString("prefs.toggleKey.custom", comment: "")
+        }
+        return String(
+            format: NSLocalizedString("prefs.toggleKey.customSelected", comment: ""), label)
+    }
+
+    private func startRecording() {
+        guard recordingMonitor == nil else { return }
+        // 비활성화 패널은 키 윈도우일 때만 키 이벤트를 받는다. 키 윈도우가 되지 못하면
+        // 녹화를 끝낼 이벤트도 오지 않으므로 시작하지 않는다.
+        panel.makeKey()
+        guard panel.isKeyWindow else {
+            selectToggleKey(selectedToggleKey)
+            return
+        }
+        customItem?.title = NSLocalizedString("prefs.toggleKey.recording", comment: "")
+        KeyEventTap.isRecordingToggleKey = true
+        recordingMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard let self else { return event }
+            self.recordKeyDown(event)
+            return nil
+        }
+    }
+
+    private func stopRecording() {
+        KeyEventTap.isRecordingToggleKey = false
+        guard let monitor = recordingMonitor else { return }
+        NSEvent.removeMonitor(monitor)
+        recordingMonitor = nil
+    }
+
+    private func recordKeyDown(_ event: NSEvent) {
+        switch ToggleKeyRecordingOutcome.forKeyDown(
+            keyCode: event.keyCode, modifiers: event.modifierFlags) {
+        case .accept(let toggleKey): selectToggleKey(toggleKey)
+        case .cancel:                selectToggleKey(selectedToggleKey)
+        case .keepRecording:         NSSound.beep()
+        }
+    }
+
+    @objc private func panelDidResignKey(_ notification: Notification) {
+        guard recordingMonitor != nil else { return }
+        selectToggleKey(selectedToggleKey)
     }
 
     func show() {
         // 현재 설정값 로드
-        let currentToggleIndex = toggleKeyTitles.firstIndex { $0.0 == OngeulInputController.toggleKey } ?? 0
-        togglePopup.selectItem(at: currentToggleIndex)
+        selectToggleKey(OngeulInputController.toggleKey)
 
         switch OngeulInputController.savedLayoutId {
         case "3-390": layoutPopup.selectItem(at: 1)
@@ -333,17 +406,15 @@ private final class PreferencesPanel {
         inputSourceLockCheckbox.state = OngeulInputController.inputSourceLock ? .on : .off
         toggleModifierSuppressionCheckbox.state =
             OngeulInputController.toggleModifierSuppression ? .on : .off
-        // 억제 대상이 아닌 전환 키에서는 아무 효과가 없으므로 비활성화해 보여준다.
-        toggleModifierSuppressionCheckbox.isEnabled =
-            OngeulInputController.toggleKey.suppressesModifier
 
         panel.center()
         panel.orderFrontRegardless()
     }
 
     @objc private func okClicked(_ sender: Any?) {
+        selectToggleKey(selectedToggleKey)
         let previousToggleKey = OngeulInputController.toggleKey
-        let newToggleKey = toggleKeyTitles[togglePopup.indexOfSelectedItem].0
+        let newToggleKey = selectedToggleKey
         let transitioningToCapsLock = (previousToggleKey != .capsLock && newToggleKey == .capsLock)
 
         // CapsLock으로 신규 전환 시, 결손 권한이 있으면 안내 시트.
@@ -469,15 +540,14 @@ private final class PreferencesPanel {
                 self.commitSettings(previousToggleKey: previousToggleKey, newToggleKey: newToggleKey)
             } else {
                 // 취소 — popup을 이전 값으로 되돌리고 commit 안 함
-                if let idx = self.toggleKeyTitles.firstIndex(where: { $0.0 == previousToggleKey }) {
-                    self.togglePopup.selectItem(at: idx)
-                }
+                self.selectToggleKey(previousToggleKey)
             }
             self.panel.orderOut(nil)
         }
     }
 
     @objc private func cancelClicked(_ sender: Any?) {
+        selectToggleKey(selectedToggleKey)
         panel.orderOut(nil)
     }
 

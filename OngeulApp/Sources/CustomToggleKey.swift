@@ -1,3 +1,5 @@
+import AppKit
+
 /// 사용자가 직접 지정할 수 있는 전환 키.
 ///
 /// 전환 키는 이벤트를 소비하므로 글자·숫자·Space·Return·Tab·Escape·Delete·방향키를
@@ -14,5 +16,22 @@ enum CustomToggleKey {
 
     static func isAssignable(_ keyCode: UInt16) -> Bool {
         labels[keyCode] != nil
+    }
+}
+
+/// 설정 패널에서 전환 키를 녹화하는 동안 누른 키를 어떻게 처리할지.
+enum ToggleKeyRecordingOutcome: Equatable {
+    case accept(ToggleKey)
+    case cancel
+    case keepRecording
+
+    static func forKeyDown(
+        keyCode: UInt16, modifiers: NSEvent.ModifierFlags
+    ) -> ToggleKeyRecordingOutcome {
+        if keyCode == KeyCode.escape { return .cancel }
+        // 키 조합은 저장할 수 없으므로, 조합에서 키만 떼어 저장하지 않는다.
+        guard modifiers.isDisjoint(with: [.command, .control, .option]),
+              CustomToggleKey.isAssignable(keyCode) else { return .keepRecording }
+        return .accept(.custom(keyCode: keyCode))
     }
 }

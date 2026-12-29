@@ -70,4 +70,34 @@ class CustomToggleKeyTests: XCTestCase {
         XCTAssertNil(ToggleModifierSuppression.apply(
             to: flags, toggleKey: .custom(keyCode: f18)))
     }
+
+    // MARK: - 녹화
+
+    private func record(
+        _ keyCode: UInt16, _ modifiers: NSEvent.ModifierFlags = []
+    ) -> ToggleKeyRecordingOutcome {
+        .forKeyDown(keyCode: keyCode, modifiers: modifiers)
+    }
+
+    func testRecordingAcceptsAssignableKey() {
+        XCTAssertEqual(record(f18, .function), .accept(.custom(keyCode: f18)))
+        XCTAssertEqual(record(114, .shift), .accept(.custom(keyCode: 114)))
+    }
+
+    func testEscapeCancelsRecording() {
+        XCTAssertEqual(record(KeyCode.escape), .cancel)
+    }
+
+    func testRefusedKeyKeepsRecording() {
+        for keyCode in [0, KeyCode.space, KeyCode.enter, KeyCode.backspace, KeyCode.arrowLeft] {
+            XCTAssertEqual(record(keyCode), .keepRecording, "\(keyCode)")
+        }
+    }
+
+    /// 키 조합은 저장할 수 없으므로, 조합을 누르면 그 키만 저장하지 않고 계속 기다린다.
+    func testShortcutKeepsRecording() {
+        for modifiers in [NSEvent.ModifierFlags.command, .control, .option] {
+            XCTAssertEqual(record(f18, modifiers), .keepRecording)
+        }
+    }
 }
